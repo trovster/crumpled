@@ -6,7 +6,7 @@ A single-car crash sandbox on Blackridge Pass. The player picks a line and a spe
 
 ## One road
 
-Start the 1972 Datsun 240K GT on the left lane. A straight run launches it from the ramp. Move to the right lane for the washout and its far wall. Turn earlier to hit the pines on the uphill side or roll over the open edge on the downhill side. Leave space between the roadside markers so the driver can choose the drop.
+Start the 1972 Datsun 240K GT on the left lane. A straight run launches it from the ramp and back onto asphalt, with a final striped crash barrier. The right lane has an 18-metre washout with a 5-metre drop. Both lanes resume on the far side. Turn earlier to hit the pines on the uphill side or roll over the open edge on the downhill side. Leave space between the roadside markers so the driver can choose the drop.
 
 ## Build order and checks
 

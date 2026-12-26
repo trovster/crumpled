@@ -4,7 +4,7 @@
 
 *Every dent tells a story.*
 
-A single-car crash sandbox on Blackridge Pass. Hold the accelerator for the jump. Once the Datsun is moving, a short right turn lines it up with the pit. Hold the turn through a gap in the guardrail to roll down the cliff, or steer left into the pines.
+A single-car crash sandbox on Blackridge Pass. Hold the accelerator to launch from the left ramp, land on the road and run into the striped barrier. A short right turn at speed lines the car up with the pit. The right lane drops away for 18 metres before the road resumes above a 5-metre wall. Hold the turn through a gap in the guardrail to roll down the cliff, or steer left into the pines.
 
 ## How to play
 
@@ -39,6 +39,12 @@ The production worker caches the local assets on HTTPS or localhost. A plain HTT
 
 Rapier advances at 120 Hz. Four rays sample the surface beneath the wheels and apply spring, damper and tyre impulses at their contact points. Short keyboard and touch inputs get steering assistance on intact, level road. Steering stays manual during sustained turns, slides and departures.
 
-The chassis uses separate body and cabin colliders. Contacts leave permanent offsets in a shared grid of 2,024 points. The rendered bodywork, trim and glass sample this grid, while the front, rear and roof collision envelopes shrink with major impacts. A failed wheel loses suspension and grip. Detached wheels, doors and bonnet become separate rigid bodies. Debris and smoke are visual effects. The game replays the fixed-step inputs with a fresh world.
+The chassis uses separate body and cabin colliders. Contacts leave permanent offsets in a shared grid of 14,175 points. The rendered bodywork, trim and glass sample this grid, while the front, rear and roof collision envelopes shrink with major impacts. A tree concentrates the load in a narrow strip. The barrier buckles the entire front. Panels fold over ten simulation ticks. Window cracks spread from the stressed area and fragments break out of the panes. Wheels lose grip as the suspension bends. All four wheels, both doors, the bonnet, boot lid, both bumpers and both mirrors can detach as independent rigid bodies. Small debris, sparks and smoke are visual effects. The game replays the fixed-step inputs with a fresh world.
 
 The car in this build is an original procedural interpretation of a 1972 Datsun 240K GT. The linked Sketchfab mesh is not bundled. The chassis and crush zones approximate vehicle damage for play. [The project plan](docs/plan.md) includes the intended model source and integration details.
+
+## Crash sounds
+
+Web Audio layers short, synthesised metal impacts, glass, tearing and loose debris according to the hit and which parts failed. Sliding bodywork drives a separate scrape loop. The game includes no third-party recordings.
+
+To use recordings, put WAV, MP3 or Ogg files in [src/sounds](src/sounds/README.md) and rebuild. Start with `crush.wav` for the main metal impact. Each layer supports multiple takes.

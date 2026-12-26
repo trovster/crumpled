@@ -30,6 +30,7 @@ export class Camera {
       .reduce((v, h) => v.addScaledVector(h.point, h.delta), new V())
       .applyQuaternion(sim.q)
       .normalize()
+    const roof = new V(0, 1, 0).applyQuaternion(sim.q)
     let best = -Infinity
     for (const elevation of [0.35, 0.62, 0.91]) {
       for (let j = 0; j < 16; j++) {
@@ -44,7 +45,8 @@ export class Camera {
         const score =
           visible.filter(Boolean).length * 3 +
           Number(visible[0]) * 6 +
-          damage.dot(dir) -
+          damage.dot(dir) +
+          roof.dot(dir) * 1.18 -
           elevation * 0.67 +
           Math.abs(new V(1, 0, 0).applyQuaternion(sim.q).dot(dir)) * 0.88
         if (score > best) {

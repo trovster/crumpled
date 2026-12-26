@@ -6,7 +6,8 @@ export const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(n, hi)
 export const edge = 7
 export const lip = 186
 export const hole = 168
-export const wall = 201
+export const wall = lip
+export const pitDepth = 5
 export const floor = -52
 export function ramp(s: number) {
   const d = Math.max(0, s - 155)
@@ -48,14 +49,15 @@ slab(0, -60, 155, 14, 0, 0, 18)
 for (let s = 155; s < 174; s++) slab(-3.5, s, s + 1, 7, ramp(s), ramp(s + 1))
 slab(-3.5, 174, lip, 7, ramp(174), ramp(lip))
 slab(3.5, 155, hole, 7, 0, 0, 18)
-slab(3.5, wall, 224, 7, 0, 0, 18)
-slab(0, 155, 415, 14, -17, -17, 5, 'basin')
+slab(0, wall, 415, 14, 0, 0, pitDepth + 1)
+slab(3.5, hole, wall, 7, -pitDepth, -pitDepth, 1, 'pit')
+slab(7.18, hole, wall, 0.36, 0, 0, pitDepth, 'pit')
 slab(0, -78, -60, 14, -17, -17, 3, 'basin')
 slab(0, -60, -59, 14, 1.3, 1.3, 2, 'barrier')
-slab(0, 397, 400, 15, -11, -11, 8, 'barrier')
+slab(0, 397, 400, 15, 1.35, 1.35, 2, 'barrier')
 // The centre divider has a short blunt nose and a retaining wall beside the pit.
-slab(0, 142, 168, 0.44, 0.85, 0.85, 1, 'barrier')
-slab(-0.18, 168, lip, 0.36, 0, 0, 17, 'barrier')
+slab(0, 142, hole, 0.44, 0.85, 0.85, 1, 'barrier')
+slab(-0.18, hole, wall, 0.36, 0, 0, pitDepth, 'pit')
 slab(0, -420, 640, 800, floor - 1, floor - 1, 4, 'basin')
 export function terrain(sign: number) {
   const points: number[] = [],
@@ -93,10 +95,7 @@ for (let s = -60; s < 385; s += 4 + rand() * 4) {
   const x = -8 - rand() * 3
   rocks.push({ x, y: ground(x, s), s, r: 1 + rand() * 1.6, h: 1 + rand() * 2.1 })
 }
-for (let s = 227; s < 396; s += 4.7) {
-  rocks.push({ x: -6 + rand() * 12, y: -17, s, r: 1.2 + rand() * 2, h: 1.4 + rand() * 3 })
-}
-export const rails = [-48, -33, -18, -3, 29, 66, 102, 140]
+export const rails = [-48, -33, -18, -3, 29, 66, 102, 140, 205, 248, 293, 330, 372]
 export const incline = (() => {
   const p: number[] = [],
     ix: number[] = []
@@ -112,6 +111,3 @@ for (const list of [trees, rocks])
   for (let i = list.length - 1; i >= 0; i--) {
     if (list[i].x < 0 && list[i].x > -13 && Math.abs(list[i].s - 4) < 8) list.splice(i, 1)
   }
-// Retain both sides of the excavation, down to its floor.
-slab(-7.35, hole, 400, 0.7, 0, 0, 19, 'barrier')
-slab(7.35, hole, 400, 0.7, 0, 0, 19, 'barrier')

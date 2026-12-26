@@ -4,7 +4,7 @@ import R from '@dimforge/rapier3d-deterministic-compat'
 import { Vector3 as V } from 'three'
 import { Drive, dt, idle } from '../src/physics.ts'
 import { Cage } from '../src/damage.ts'
-import { wall } from '../src/road.ts'
+import { wall, lip, hole, pitDepth, slabs } from '../src/road.ts'
 await R.init()
 
 const throttle = { ...idle, gas: 1 }
@@ -26,10 +26,13 @@ function run(t, from = 0, duration = 0, turn = 0) {
   return { sim, peak, up, impacts }
 }
 
-test('A straight launch clears the ramp before the first impact', (t) => {
+test('A straight launch lands on the road and can continue to the barrier', (t) => {
   const { sim, impacts, peak } = run(t)
   assert.ok(peak > 11)
-  assert.ok(sim.airtime > 3)
+  assert.ok(sim.airtime > 2.65)
+  assert.equal(impacts[0].source, 'Road')
+  assert.ok(impacts[0].p.y > 0 && impacts[0].p.y < 1)
+  assert.ok(impacts.some((i) => i.source === 'Barrier' && -i.p.z > 390))
   assert.ok(-impacts[0].p.z > 260)
   assert.ok(sim.cage.damage > 70)
   assert.ok(sim.loose.has(4), 'bonnet separated')
@@ -42,13 +45,15 @@ test('A straight launch clears the ramp before the first impact', (t) => {
 test('A brief right turn reaches the far wall, then the floor of the pit', (t) => {
   const { sim, impacts } = run(t, 495, 30, 1)
   const first = impacts[0]
-  assert.equal(first.source, 'Ravine')
+  assert.equal(first.source, 'Pit wall')
   assert.ok(Math.abs(-first.p.z + 2.26 - wall) < 0.5)
-  assert.ok(first.p.y < -1 && first.delta > 29)
-  assert.ok(sim.pos.y < -14)
+  assert.ok(first.p.y < 0 && first.delta > 29)
+  assert.ok(impacts.some((i) => i.source === 'Pit'))
+  assert.ok(sim.pos.y >= -pitDepth && sim.pos.y < -pitDepth + 1.4)
   assert.ok(sim.cage.front > 0.45)
   assert.ok(sim.hull.halfExtents().z < 2.1)
   assert.ok(sim.loose.has(0) && sim.loose.has(1))
+  assert.ok(sim.loose.has(7) && !sim.loose.has(8), 'front bumper torn off, rear retained')
   assert.ok(sim.contact <= 2)
 })
 
@@ -105,4 +110,38 @@ test('Side impacts fold only the struck door and repeated roof impacts accumulat
   cage.strike(roof)
   assert.equal(cage.damage, 100)
   assert.ok(cage.sample(new V(0, 0.1, 2.3), new V()).length() < 0.001)
+})
+
+test('The gap is limited to the pit lane and a full-width road resumes at the lip', () => {
+  assert.equal(wall - hole, 18)
+  assert.equal(pitDepth, 5)
+  const asphalt = slabs.find((b) => b.kind === 'asphalt' && b.s > lip)
+  assert.equal(asphalt.s - asphalt.length / 2, wall)
+  assert.equal(asphalt.width, 14)
+  assert.equal(asphalt.y + asphalt.height / 2, 0)
+  assert.ok(asphalt.s + asphalt.length / 2 >= 397)
+})
+
+test('A tree pinches the nose more locally than a flat barrier at the same speed', () => {
+  const hit = { point: new V(0, 0, -2.27), normal: new V(0, 0, 1), delta: 18, speed: 18 }
+  const dent = (source) => {
+    const c = new Cage()
+    c.strike({ ...hit, source })
+    return c.sample(new V(0.79, 0.06, -2.2), new V()).z
+  }
+  assert.ok(dent('Barrier') > dent('Pine') + 0.18)
+})
+
+test('Severe offset hits buckle the near pillar and put extra strain on its door', () => {
+  const pillar = new V(-0.65, 0.77, -0.21)
+  const damage = (delta) => {
+    const c = new Cage()
+    c.strike({ point: new V(-0.69, 0, -2.27), normal: new V(0, 0, 1), source: 'Barrier', delta, speed: delta })
+    return c
+  }
+  assert.equal(damage(13).sample(pillar, new V()).length(), 0)
+  const severe = damage(37)
+  assert.ok(severe.sample(pillar, new V()).y < -0.06)
+  assert.ok(severe.mounts[5] > severe.mounts[6])
+  assert.equal(severe.sample(new V(0.7, 0.3, 2.1), new V()).length(), 0)
 })

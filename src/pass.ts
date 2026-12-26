@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { V, mesh, box, cyl, paint, texture, batch, surface } from './mesh.ts'
-import { hills, random, clamp, slabs, trees, rocks, rails, ramp, ground } from './road.ts'
+import { hills, random, clamp, slabs, trees, rocks, rails, ramp, ground, hole, wall, lip } from './road.ts'
 
 const rand = random(720)
 const tau = 2 * Math.PI
@@ -343,7 +343,7 @@ function road(scene: T.Scene) {
   const stripe = (x: number, w: number, start: number, end: number, m: T.Material, h = 0.012) => {
     const plane = surface(g, m, 1, Math.ceil((end - start) / 0.96), (u, v) => {
       const s = start + (end - start) * v
-      return new V(x + w * (u - 0.5), h + (x < 0 ? ramp(s) : 0), -s)
+      return new V(x + w * (u - 0.5), h + (x < 0 && start < lip ? ramp(s) : 0), -s)
     })
     if (m instanceof T.MeshStandardMaterial && m.map) {
       const uv = plane.geometry.attributes.uv
@@ -351,15 +351,20 @@ function road(scene: T.Scene) {
     }
   }
   for (const s of [-1, 1]) {
-    const end = s < 0 ? 186 : 168
+    const end = s < 0 ? lip : hole
     stripe(s * 6.18, 1.63, -59, end, dirty, 0.009)
     stripe(s * 5.06, 0.124, -59, end, white)
     stripe(s * 0.119, 0.116, -59, 141, yellow)
     stripe(s * 0.55, 0.126, 141, end, yellow)
+    stripe(s * 6.18, 1.63, wall, 397, dirty, 0.009)
+    stripe(s * 5.06, 0.124, wall, 397, white)
+    stripe(s * 0.119, 0.116, wall, 397, yellow)
+    for (let i = wall + 3; i < 397; i += 7) box(g, yellow, s * 0.237, 0.022, -i, 0.064, 0.03, 0.104)
     for (let i = -54; i < 139; i += 7) box(g, yellow, s * 0.237, 0.022, -i, 0.064, 0.03, 0.104)
-    for (let i = -48; i < 163; i += 11) {
+    for (let i = -48; i < 397; i += 11) {
+      if (i >= 163 && i < wall) continue
       if (i === 7 && s < 0) continue
-      const y = s < 0 ? ramp(i) : 0
+      const y = s < 0 && i < lip ? ramp(i) : 0
       box(g, white, s * 5.55, y + 0.386, -i, 0.113, 0.772, 0.093)
       box(g, black, s * 5.55, y + 0.612, -i, 0.118, 0.209, 0.106)
       box(g, yellow, s * 5.55, y + 0.624, -i, 0.085, 0.096, 0.116)
@@ -381,6 +386,16 @@ function road(scene: T.Scene) {
       bar.receiveShadow = true
     }
   }
+  // Striped edges make the break in the asphalt readable at speed.
+  for (const [x, y, z, width] of [
+    [3.5, -0.34, wall, 7],
+    [0, 0.83, 397, 14],
+  ]) {
+    box(g, black, x, y, -z + 0.012, width, 0.64, 0.034)
+    for (let i = 0.5; i < width; i++)
+      box(g, yellow, x - width / 2 + i, y, -z + 0.036, 0.36, 0.64, 0.022).rotation.z = -0.51
+  }
+  for (let i = 0; i < 5; i++) stripe(2.82, 4.32, hole - 1 - i * 1.78, hole - 0.55 - i * 1.78, yellow)
   batch(g)
   function sign(x: number, s: number, type: 'turn' | 'fork' | 'drop') {
     const board = new T.Group()
@@ -466,7 +481,7 @@ export class Pass {
     this.mountains.position.y = 0
     this.sun.position.copy(pos).addScaledVector(sunDirection, 56)
     this.sun.target.position.copy(pos)
-    this.shadow.visible = pos.y < 1.05 && pos.y > 0.18 && Math.abs(pos.x) < 6 && -pos.z < 155
+    this.shadow.visible = pos.y < 1.05 && pos.y > 0.18 && Math.abs(pos.x) < 6 && (-pos.z < 155 || -pos.z > wall + 3.4)
     this.shadow.position.set(pos.x, 0.047, pos.z)
     this.shadow.rotation.order = 'YXZ'
     this.shadow.rotation.y = new T.Euler().setFromQuaternion(q, 'YXZ').y

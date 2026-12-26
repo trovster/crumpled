@@ -25,15 +25,34 @@ test('The visible car folds, releases parts, frames the wreck and resets to fact
   const changed = () =>
     car.surfaces.some(({ obj, original }) => original.some((v, i) => v !== obj.geometry.attributes.position.array[i]))
   assert.equal(changed(), false)
+  const panes = car.surfaces.flatMap((s) => (s.pane ? [s.pane] : []))
+  const lamps = car.surfaces.filter((s) => s.obj.material.name === 'Lens')
+  assert.equal(panes.length, 6)
+  assert.equal(lamps.length, 8)
+  let cracked = false,
+    shattered = false
   while (!sim.ended && sim.tick < 2800) {
     const hit = sim.step({ gas: 1, steer: 0, brake: false })
     if (hit) {
-      car.deform(sim.cage)
-      car.update(sim, scene)
+      const { fragments, glass } = car.deform(sim.cage, sim.tick)
+      if (hit.source === 'Road' && !cracked) {
+        cracked = panes.some((g) => g.lines.visible && g.mesh.geometry.index.count === g.indices.count)
+        assert.ok(
+          car.surfaces.some(
+            (s) => s.target && s.target.some((x, i) => x !== s.obj.geometry.attributes.position.array[i]),
+          ),
+        )
+      }
+      if (glass >= 1 && fragments.length) shattered = panes.some((g) => g.mesh.geometry.index.count < g.indices.count)
     }
+    car.update(sim, scene)
   }
   assert.equal(sim.ended, true)
   assert.ok(changed())
+  assert.ok(cracked && shattered, 'the windscreen cracks on landing and shatters at the barrier')
+  assert.ok(lamps.some((s) => !s.obj.visible) && lamps.some((s) => s.obj.visible))
+  assert.equal(car.body.groups[4].parent, scene, 'front bumper separated')
+  assert.equal(car.blend, 1)
   assert.ok(car.body.wheels.some((w) => w.parent === scene))
   assert.equal(car.body.groups[1].parent, scene)
   for (const { obj } of car.surfaces) {
@@ -54,5 +73,7 @@ test('The visible car folds, releases parts, frames the wreck and resets to fact
   }
   car.reset()
   assert.equal(changed(), false)
+  assert.ok(panes.every((g) => g.stress === 0 && g.mesh.geometry.index === g.indices && !g.lines.visible))
+  assert.ok(lamps.every((s) => s.obj.visible))
   assert.ok([...car.body.groups, ...car.body.wheels].every((part) => part.parent === car.root))
 })

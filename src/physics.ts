@@ -1,7 +1,7 @@
 import R from '@dimforge/rapier3d-deterministic-compat'
 import { Vector3 as V, Quaternion as Q } from 'three'
-import { Cage, hubs, parts, type Hit } from './damage.ts'
-import { clamp, hills, incline, rails, rocks, slabs, trees } from './road.ts'
+import { Cage, hubs, parts, panels, limit, type Hit } from './damage.ts'
+import { clamp, hills, incline, rails, rocks, slabs, trees, wall } from './road.ts'
 
 export const dt = 1 / 120
 export type Input = { gas: number; steer: number; brake: boolean }
@@ -25,6 +25,7 @@ export class Drive {
   rotation = [0, 0, 0, 0]
   steering = 0
   slip = 0
+  scrape?: V
   contact = 0
   speed = 0
   topSpeed = 0
@@ -57,7 +58,7 @@ export class Drive {
           box(b.width / 2, b.height / 2, b.length / 2)
             .setTranslation(b.x, b.y, -b.s)
             .setRotation(new Q().setFromAxisAngle(X, b.pitch)),
-          b.kind === 'barrier' ? 'Barrier' : b.y < -45 ? 'Valley' : b.s > 200 ? 'Ravine' : 'Road',
+          b.kind === 'barrier' ? 'Barrier' : b.y < -45 ? 'Valley' : b.kind === 'pit' ? 'Pit' : 'Road',
         )
     for (const t of trees)
       if (t.x > -24) add(R.ColliderDesc.cylinder(t.h * 0.5, t.r).setTranslation(t.x, t.y + t.h * 0.5, -t.s), 'Pine')
@@ -112,7 +113,9 @@ export class Drive {
     for (let i = 0; i < 4; i++) {
       if (this.loose.has(i)) continue
       const hub = hubs[i]
-      const anchor = hub.clone().addScaledVector(Y, 0.37).applyQuaternion(q).add(p)
+      const strain = this.cage.mounts[i]
+      const offset = strain ? this.cage.sample(hub, new V()).multiplyScalar(0.38) : new V()
+      const anchor = hub.clone().add(offset).addScaledVector(Y, 0.37).applyQuaternion(q).add(p)
       const ray = new R.Ray(anchor, down)
       const hit = this.world.castRayAndGetNormal(ray, 0.84, true, fixed)
       if (!hit || vec(hit.normal).dot(up) < 0.42) {
@@ -139,7 +142,7 @@ export class Drive {
       const engine =
         input.gas > 0 ? 1790 * clamp((54 - rolling) / 31) : input.gas < 0 ? -1050 * clamp(1 + rolling / 11) : 0
       const drive = stopping ? -clamp(rolling * 11000, -3750, 3750) : engine - clamp(rolling * 205, -55, 55)
-      const grip = load * (Math.abs(at.x) > 5.25 ? 0.76 : 1.15)
+      const grip = load * (1 - strain * 0.68) * (Math.abs(at.x) > 5.25 ? 0.76 : 1.15)
       const force = f
         .multiplyScalar(drive)
         .addScaledVector(side, -skid * 2750)
@@ -152,15 +155,24 @@ export class Drive {
   }
   private breakOff(i: number, p: V, q: Q, v: V) {
     const wheel = i < 4,
-      bonnet = i === 4
+      lid = i === 4 || i === 9,
+      bumper = i === 7 || i === 8
     const local = parts[i].clone()
-    const side = Math.sign(local.x)
-    local.x += side * (wheel ? 0.3 : 0.19)
-    if (bonnet) local.y += 0.34
+    const side = Math.sign(local.x),
+      end = Math.sign(local.z)
+    const kick = new V(side * (2 + (i % 3)), lid ? 5 : 2, lid || bumper ? -end * 3 : -1)
+    if (bumper) {
+      // Deflect a sheared bumper out to the side of the impact, clear of the wall.
+      local.y += 0.55
+      local.z -= end * 0.58
+      kick.x = end * 5
+    } else {
+      local.x += side * (wheel ? 0.3 : 0.19)
+      if (lid) local.y += 0.34
+    }
     const at = local.applyQuaternion(q).add(p)
-    const kick = new V(side * (2 + (i % 3)), bonnet ? 6 : 2, bonnet ? 3 : -1).applyQuaternion(q)
-    const vel = v.clone().multiplyScalar(0.55).add(kick)
-    const spin = new V(wheel ? -19 : 5, side * 3, bonnet ? 2 : side * 7)
+    const vel = v.clone().multiplyScalar(0.55).add(kick.applyQuaternion(q))
+    const spin = new V(wheel ? -19 : 5, side * 3 + (bumper ? 7 : 0), lid ? 2 : side * 7).applyQuaternion(q)
     const part = this.world.createRigidBody(
       R.RigidBodyDesc.dynamic()
         .setTranslation(at.x, at.y, at.z)
@@ -170,14 +182,13 @@ export class Drive {
         .setCcdEnabled(true)
         .setAngularDamping(0.48),
     )
+    const panel = panels[i - 4]
     const shape = wheel
       ? R.ColliderDesc.cylinder(0.115, 0.335).setRotation(new Q().setFromAxisAngle(new V(0, 0, 1), Math.PI / 2))
-      : bonnet
-        ? box(0.78, 0.045, 0.66)
-        : box(0.05, 0.34, 0.65)
+      : box(panel.size.x, panel.size.y, panel.size.z)
     this.world.createCollider(
       shape
-        .setMass(wheel ? 19 : 30)
+        .setMass(wheel ? 19 : panel.mass)
         .setRestitution(0.28)
         .setFriction(0.68),
       part,
@@ -187,6 +198,7 @@ export class Drive {
   private collide(p: V, q: Q, v: V, omega: V): Hit | undefined {
     let best: Hit | undefined
     const inv = q.clone().invert()
+    this.scrape = undefined
     for (const shell of [this.hull, this.cabin])
       this.world.contactPairsWith(shell, (other) => {
         const source = this.labels.get(other.handle)
@@ -197,7 +209,9 @@ export class Drive {
           for (let i = 0; i < m.numSolverContacts(); i++) point.add(vec(m.solverContactPoint(i)!))
           point.divideScalar(m.numSolverContacts()).sub(p)
           const normal = vec(m.normal()).multiplyScalar(flipped ? 1 : -1)
-          const delta = -normal.dot(omega.clone().cross(point).add(v))
+          const velocity = omega.clone().cross(point).add(v)
+          const delta = -normal.dot(velocity)
+          if (source !== 'Pine' && velocity.lengthSq() - delta * delta > 16) this.scrape = point.clone().add(p)
           if (delta < 2.65 || (best && best.delta >= delta)) return
           best = {
             point: point.applyQuaternion(inv),
@@ -237,6 +251,7 @@ export class Drive {
       }
     }
     if (!best) return
+    if (best.source === 'Road' && -p.z < wall && -p.z > wall - 4 && p.x > 0) best.source = 'Pit wall'
     this.cage.strike(best)
     this.cooldown = 8
     this.impactSpeed = Math.max(this.impactSpeed, best.speed)
@@ -246,7 +261,7 @@ export class Drive {
     this.cabin.setHalfExtents(new V(0.735, 0.24 - roof / 2, 0.99))
     this.cabin.setTranslationWrtParent(new V(0, 0.555 - roof / 2, 0.21))
     mounts.forEach((strain, i) => {
-      if (!this.loose.has(i) && strain >= (i < 4 ? 0.74 : i === 4 ? 0.93 : 1)) this.breakOff(i, p, q, v)
+      if (!this.loose.has(i) && strain >= limit(i)) this.breakOff(i, p, q, v)
     })
     return best
   }
@@ -264,6 +279,7 @@ export class Drive {
     if (!this.contact) this.airtime += dt
     if (this.speed > 3) this.started = true
     const hit = --this.cooldown <= 0 ? this.collide(p, q, v, omega) : undefined
+    if (this.cooldown > 0 && !hit) this.scrape = undefined
     const wreck = this.cage.damage > 6 || this.loose.size > 0 || p.y < -4 || Math.abs(p.x) > 12
     this.settled = this.speed < 0.78 && omega.length() < 0.8 && wreck ? this.settled + dt : 0
     this.ended = this.settled > 1.65 || p.y < -60 || Math.abs(p.x) > 130 || Math.abs(p.z) > 406

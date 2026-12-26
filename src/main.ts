@@ -7,7 +7,8 @@ import { Car } from './car.ts'
 import { partNames } from './damage.ts'
 import { Haptics } from './Haptics.ts'
 import { Camera } from './camera.ts'
-import { Debris, Engine } from './effects.ts'
+import { Engine } from './engine.ts'
+import { Debris } from './effects.ts'
 import { clamp } from './road.ts'
 import { GameSpeed } from './speed.ts'
 
@@ -361,16 +362,16 @@ async function init() {
       lag -= dt
       if (hit) {
         if (!replaying && !firstImpact) firstImpact = sim.tick
-        car.deform(sim.cage)
+        const { fragments, glass } = car.deform(sim.cage, sim.tick)
         car.update(sim, scene)
-        fx.impact(sim, hit)
+        fx.impact(sim, hit, fragments)
         rig.shake = clamp(hit.delta * 0.012, 0, 0.32)
         if (hit.delta > 8 && !rig.reduced) speed.impact()
         const lost = [...sim.loose.keys()].slice(partsBefore)
         messageFor(
           lost.length === 1 ? partNames[lost[0]] + ' torn off' : hit.source + '  ·  ' + kmh(hit.speed) + ' km/h',
         )
-        engine.hit(hit.delta)
+        engine.hit(hit, glass, lost.length, speed.current.rate)
         haptics.play(hit.delta > 12 ? [135, 48, 89, 31, 50] : [45])
       }
       if (sim.ended || (replaying && sim.tick >= tape.length)) {
