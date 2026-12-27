@@ -2,7 +2,9 @@
 
 # Crumpled
 
-*Every dent tells a story.*
+> **Every dent tells a story.**
+
+[![Play Crumpled](play-the-game.svg)](https://crumpled.games.trovster.com)
 
 A single-car crash sandbox on Blackridge Pass. Hold the accelerator to launch from the left ramp, land on the road and run into the striped barrier. A short right turn at speed lines the car up with the pit. The right lane drops away for 18 metres before the road resumes above a 5-metre wall. Hold the turn through a gap in the guardrail to roll down the cliff, or steer left into the pines.
 
